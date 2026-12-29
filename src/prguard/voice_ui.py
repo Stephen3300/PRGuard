@@ -12,8 +12,14 @@ def role_voice_card_html(role: ReviewRole, text: str) -> str:
     avatar_path = PROJECT_ROOT / role.avatar_path
     avatar = avatar_path.read_text(encoding="utf-8") if avatar_path.is_file() else ""
     text_b64 = base64.b64encode(text.encode("utf-8")).decode("ascii")
-    persona_name = html.escape(role.persona_name)
     role_name = html.escape(role.name)
+    role_scope = html.escape({
+        "functional_reviewer": "功能正确性",
+        "refactoring_reviewer": "可维护性与重构",
+        "documentation_reviewer": "文档与 API",
+        "requirements_reviewer": "需求澄清",
+        "test_reviewer": "测试与回归",
+    }.get(role.role_id, role.objective))
     rate = max(0.75, min(1.25, role.voice_rate))
     pitch = max(0.8, min(1.3, role.voice_pitch))
     return f"""<!doctype html>
@@ -37,8 +43,8 @@ def role_voice_card_html(role: ReviewRole, text: str) -> str:
 <div class="card">
   <div class="avatar" id="avatar">{avatar}</div>
   <div class="identity">
-    <div class="name">{persona_name}</div>
-    <div class="role">{role_name}</div>
+    <div class="name">{role_name}</div>
+    <div class="role">{role_scope}</div>
     <div class="controls"><button id="speak">朗读角色回复</button><span class="status" id="status">本地语音</span></div>
   </div>
 </div>

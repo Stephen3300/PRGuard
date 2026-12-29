@@ -6,8 +6,6 @@ from typing import Any
 
 from .diff_evidence import parse_unified_diff
 
-from .diff_evidence import parse_unified_diff
-
 SEVERITIES = {"P0", "P1", "P2", "P3"}
 REQUIRED_FINDING_FIELDS = ("severity", "finding", "evidence", "impact", "suggested_fix")
 

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" role="img" aria-label="陈澄 需求讨论评审员">
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" role="img" aria-label="Requirements Reviewer">
   <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#FCE8D7"/><stop offset="1" stop-color="#F4C6A7"/></linearGradient></defs>
   <circle cx="96" cy="96" r="94" fill="url(#bg)"/>
   <path d="M25 184c8-36 32-53 71-53s63 17 71 53" fill="#A45F43"/>

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -38,12 +39,13 @@ class ReviewDataset(Dataset):
         max_length: int,
         max_samples: int,
         role_id: str,
+        sample_seed: int = 20261229,
     ) -> None:
         if not path.exists():
             raise FileNotFoundError(f"Prepared training file not found: {path}")
-        self.rows: list[dict[str, list[int]]] = []
+        candidates: list[tuple[str, str, dict[str, list[int]]]] = []
         with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
+            for row_number, line in enumerate(handle):
                 if not line.strip():
                     continue
                 row = json.loads(line)
@@ -66,9 +68,35 @@ class ReviewDataset(Dataset):
                     continue
                 input_ids = prompt_ids + completion_ids
                 labels = [-100] * len(prompt_ids) + completion_ids
-                self.rows.append({"input_ids": input_ids, "labels": labels})
-                if max_samples > 0 and len(self.rows) >= max_samples:
+                category = str(row.get("category", "uncategorized"))
+                fingerprint = hashlib.sha256(
+                    f"{sample_seed}:{role_id}:{category}:{row_number}:".encode("utf-8")
+                    + json.dumps(messages, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                ).hexdigest()
+                candidates.append((category, fingerprint, {"input_ids": input_ids, "labels": labels}))
+        if max_samples > 0 and len(candidates) > max_samples:
+            # Deterministic category-stratified cap: give each category an even
+            # first pass, then fill any unused quota from the globally hashed tail.
+            by_category: dict[str, list[tuple[str, str, dict[str, list[int]]]]] = {}
+            for candidate in candidates:
+                by_category.setdefault(candidate[0], []).append(candidate)
+            categories = sorted(by_category)
+            for category in categories:
+                by_category[category].sort(key=lambda item: item[1])
+            selected: list[tuple[str, str, dict[str, list[int]]]] = []
+            cursor = {category: 0 for category in categories}
+            while len(selected) < max_samples:
+                progressed = False
+                for category in categories:
+                    index = cursor[category]
+                    if index < len(by_category[category]) and len(selected) < max_samples:
+                        selected.append(by_category[category][index])
+                        cursor[category] += 1
+                        progressed = True
+                if not progressed:
                     break
+            candidates = selected
+        self.rows = [candidate[2] for candidate in candidates]
         if not self.rows:
             raise RuntimeError(f"No usable samples in {path}")
 
@@ -91,8 +119,12 @@ def main() -> None:
     parser.add_argument("--evals-per-epoch", type=int, default=4)
     parser.add_argument("--early-stopping-patience", type=int, default=0)
     parser.add_argument("--max-samples", type=int, default=0)
+    parser.add_argument("--sample-seed", type=int, default=20261229,
+                        help="Seed for deterministic category-stratified training cap.")
     parser.add_argument("--max-length", type=int, default=512)
     parser.add_argument("--learning-rate", type=float, default=5e-5)
+    parser.add_argument("--precision", choices=("auto", "bf16", "fp16"), default="auto",
+                        help="CUDA devices with BF16 support; auto selects bf16 when CUDA reports support.")
     args = parser.parse_args()
 
     output_dir = Path(args.output_dir) if args.output_dir else ROOT / "outputs" / "adapters" / "by-role" / args.role_id
@@ -104,6 +136,10 @@ def main() -> None:
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is not available in this Python environment; refusing CPU fallback.")
+    precision = args.precision
+    if precision == "auto":
+        precision = "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+    compute_dtype = torch.bfloat16 if precision == "bf16" else torch.float16
     model_path = Path(args.model_path)
     if not model_path.is_dir():
         raise FileNotFoundError(f"Local base model directory not found: {model_path}")
@@ -116,13 +152,13 @@ def main() -> None:
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
         bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
+        bnb_4bit_compute_dtype=compute_dtype,
     )
     model = AutoModelForCausalLM.from_pretrained(
         str(model_path),
         quantization_config=quantization,
         device_map="auto",
-        dtype=torch.float16,
+        torch_dtype=compute_dtype,
         low_cpu_mem_usage=True,
         local_files_only=True,
     )
@@ -142,7 +178,8 @@ def main() -> None:
     model.print_trainable_parameters()
 
     train_data = ReviewDataset(
-        Path(args.train_file), tokenizer, args.max_length, args.max_samples, args.role_id
+        Path(args.train_file), tokenizer, args.max_length, args.max_samples, args.role_id,
+        sample_seed=args.sample_seed,
     )
     eval_data = None
     eval_path = Path(args.eval_file)
@@ -185,8 +222,8 @@ def main() -> None:
         gradient_accumulation_steps=8,
         gradient_checkpointing=True,
         learning_rate=args.learning_rate,
-        fp16=True,
-        bf16=False,
+        fp16=precision == "fp16",
+        bf16=precision == "bf16",
         logging_steps=5,
         save_strategy="steps",
         save_steps=eval_steps,
@@ -246,6 +283,8 @@ def main() -> None:
             if "eval_loss" in entry
         ],
         "max_length": args.max_length,
+        "precision": precision,
+        "sample_seed": args.sample_seed,
         "learning_rate": args.learning_rate,
         "train_metrics": train_result.metrics,
         "validation_metrics": eval_metrics,

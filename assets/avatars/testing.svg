@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" role="img" aria-label="赵验 测试与回归评审员">
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" role="img" aria-label="Test Reviewer">
   <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#DCEFF0"/><stop offset="1" stop-color="#A9D5D5"/></linearGradient></defs>
   <circle cx="96" cy="96" r="94" fill="url(#bg)"/>
   <path d="M24 184c8-36 33-53 72-53s64 17 72 53" fill="#315C62"/>

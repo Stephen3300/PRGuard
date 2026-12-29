@@ -35,6 +35,10 @@ cd /d C:\work\PRGuard
 
 训练用原始数据、其他训练检查点和日志，以及课程报告、PPT、开发说明和设计归档在同级 `PRGuard_过程材料` 中；它们不参与应用运行。
 
+## Qwen2.5-Coder 快速角色微调验证
+
+2026-12-29 的快速试验以 `Qwen/Qwen2.5-Coder-1.5B-Instruct` 为基座，为五个角色分别训练 NF4 QLoRA Adapter；每角色固定种子抽取 64 条、训练 8 steps，并按验证 loss 从 4 个检查点中选取。Held-out split 每角色抽 20 条做 token-loss smoke，Base → Adapter 分别为：Functional 2.0378→1.9295、Maintainability 1.6969→1.5890、Docs/API 1.8587→1.7577、Requirements 2.0745→1.9547、Test 1.9365→1.8440。该小样本结果只表示目标 token 拟合变化，不代表代码缺陷判断准确率；完整测试与语义评测仍待后续完成。模型权重和 Adapter 文件没有提交到 GitHub。
+
 ## Agent 编排、工具与记忆
 
 - LangGraph 按 `prepare → main_router → mcp_context → long_term_memory → role_start → role_draft → deterministic_gate → Gemini Judge → role_finish` 执行。每轮由本地主 Router 按问题选择最多三个角色；输出限制在五个已知 role ID 内，无效输出时用保守规则回退。评测脚本仍可显式指定角色。
